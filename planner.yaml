@@ -1,6 +1,6 @@
 action_type: differential_drive
 sensor_needs: []
-rate_hz: 4
+rate_hz: 10
 controls_orientation: false
 
 depends:
