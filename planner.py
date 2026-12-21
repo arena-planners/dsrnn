@@ -28,7 +28,7 @@ _CHECKPOINT = _MODEL_DIR / "55554.pt"
 # Unicycle action limits / dynamics from the upstream unicycle config + clip_action.
 _DELTA_V_CLIP: float = 0.1          # crowd_nav/policy/srnn.py: |raw[0]| <= 0.1 (change of v)
 _DELTA_THETA_CLIP: float = 0.1      # crowd_nav/policy/srnn.py: |raw[1]| <= 0.1 (change of theta)
-_TIME_STEP: float = 0.25            # config.env.time_step
+_TIME_STEP: float = 0.1             # config.env.time_step
 _RADIUS: float = 0.3                # config.robot.radius
 _V_PREF: float = 1.0                # config.robot.v_pref
 
@@ -60,6 +60,14 @@ class _Runner:
         self.masks = torch.zeros(1, 1)
         # accumulated absolute velocity (crowd_sim_dict.step: desiredVelocity[0]).
         self.desired_v = 0.0
+        # pedestrian id -> row of spatial_edges and of its recurrent state
+        self.slots: dict[int, int] = {}
+
+    def assign_slots(self, ped_ids: list[int]) -> None:
+        """Give each of `ped_ids` a row it keeps for as long as it is listed."""
+        self.slots = {pid: slot for pid, slot in self.slots.items() if pid in ped_ids}
+        free = [slot for slot in range(self.human_num) if slot not in self.slots.values()]
+        self.slots |= zip(sorted(set(ped_ids) - set(self.slots)), free, strict=False)
 
     def act(self, robot_node, temporal_edges, spatial_edges):
         # Leading nenv=1 dim matches the VecEnv obs batching that reshapeT() expects:
@@ -117,19 +125,18 @@ def step(features: dict) -> list[float]:
 
     # spatial_edges: vector robot->human for each human, fixed at human_num rows.
     peds = features.get("pedestrians")
-    rel = []
+    rel = {}
     if peds is not None:
         for ped in peds:
-            hx, hy = float(ped[1]), float(ped[2])
-            d2 = (hx - px) ** 2 + (hy - py) ** 2
-            rel.append((d2, hx - px, hy - py))
-    rel.sort(key=lambda r: r[0])  # nearest first if more than human_num present
+            rel[int(ped[0])] = (float(ped[1]) - px, float(ped[2]) - py)
+    nearest = sorted(rel, key=lambda pid: np.hypot(*rel[pid]))[: runner.human_num]
+    runner.assign_slots(nearest)
     spatial_edges = np.zeros((runner.human_num, 2), dtype=np.float32)
     # absent humans: upstream initializes last_human_states far away (15,15); keep that
     # offset robot-relative so they fall outside FOV/attention influence.
     spatial_edges[:] = (15.0, 15.0)
-    for i in range(min(runner.human_num, len(rel))):
-        spatial_edges[i] = (rel[i][1], rel[i][2])
+    for pid, slot in runner.slots.items():
+        spatial_edges[slot] = rel[pid]
 
     raw = runner.act(robot_node, temporal_edges, spatial_edges)
 

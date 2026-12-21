@@ -1,7 +1,7 @@
 """Config for the DS-RNN policy in `model/55554.pt`.
 
 Every SRNN size is pinned by that checkpoint's tensor shapes; the remaining
-fields match upstream CrowdNav_DSRNN `crowd_nav/configs/config.py`. The ppo and
+fields match upstream CrowdNav_DSRNN `data/example_model_unicycle/configs/config.py`. The ppo and
 training entries only shape training-time batches - `planner.py` sets
 `policy.base.nenv = 1` for inference.
 """
