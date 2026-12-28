@@ -2,11 +2,11 @@
 name = "arena_planners_dsrnn"
 version = "0.0.0"
 description = "CrowdNav_DSRNN (DS-RNN, unicycle) planner adapter for the arena_planners bridge."
-requires-python = ">=3.10"
+requires-python = "==3.12.*"
 dependencies = [
     "arena_planners",
     "torch>=2.14,<2.15",
-    "numpy>=1.21,<2",
+    "numpy~=2.5",
 ]
 
 [tool.uv.sources]
